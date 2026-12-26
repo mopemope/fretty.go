@@ -71,6 +71,16 @@ func loadRigFile(path string, dirs AssetDirs, allowPreset bool) (Preset, error) 
 	}
 	raw.Gate = dsp.DefaultGate()
 	var value jsontext.Value
+	if strings.Contains("/"+path, "/../") {
+		absolute, err := absolutePath(path)
+		if err != nil {
+			return Preset{}, err
+		}
+		path, err = resolveParentSteps(absolute)
+		if err != nil {
+			return Preset{}, err
+		}
+	}
 	sourceBytes, err := readFile(path, &value)
 	if err != nil {
 		return Preset{}, err

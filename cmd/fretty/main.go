@@ -95,7 +95,7 @@ func printCommandHelp(args []string, out io.Writer) bool {
 	topic := args[0]
 	sub := ""
 	switch topic {
-	case "profile", "recording", "diagnostics", "config", "library", "show", "rig", "model":
+	case "profile", "recording", "diagnostics", "config", "library", "show", "rig", "model", "tone":
 		if len(args) > 1 && !strings.HasPrefix(args[1], "-") {
 			sub = args[1]
 		}
@@ -109,9 +109,13 @@ func printCommandHelp(args []string, out io.Writer) bool {
 		if len(fields) < 2 || fields[1] != topic {
 			continue
 		}
-		if sub == "" || len(fields) > 2 && fields[2] == sub {
-			lines = append(lines, line)
+		if sub != "" {
+			if len(fields) < 3 || !slices.Contains(strings.Split(fields[2], "|"), sub) {
+				continue
+			}
+			line = strings.Replace(line, fields[2], sub, 1)
 		}
+		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
 		return false
@@ -334,30 +338,31 @@ func runCLI(args []string, stdout, stderr io.Writer, play func(config.Config, io
 		}
 	case args[0] == "bypass" || args[0] == "nam" || args[0] == "tui":
 		opts := args[1:]
+		validPath := func(v string) bool { return strings.TrimSpace(v) != "" && !strings.HasPrefix(v, "--") }
 		var path string
-		if len(opts) >= 2 && opts[0] == "--file" && opts[1] != "" {
+		if len(opts) >= 2 && opts[0] == "--file" && validPath(opts[1]) {
 			path, opts = opts[1], opts[2:]
 		}
 		// Never consume playback-only options as paths in a live-input command.
 		isReampFlag := func(s string) bool {
 			return s == "--reamp" || s == "--match-loudness" || s == "--blind"
 		}
-		if isReampFlag(path) || slices.ContainsFunc(opts, isReampFlag) && (args[0] != "tui" || opts[0] != "--reamp") {
+		if slices.ContainsFunc(opts, isReampFlag) && (args[0] != "tui" || opts[0] != "--reamp") {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
 		startAI := args[0] == "tui" && len(opts) == 1 && opts[0] == "--ai"
 		if startAI {
 			opts = nil
-		} else if slices.Contains(opts, "--ai") || path == "--ai" {
+		} else if slices.Contains(opts, "--ai") {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		if args[0] == "tui" && (path == "--model" || len(opts) != 0 && opts[0] != "--model" && slices.Contains(opts, "--model")) {
+		if args[0] == "tui" && len(opts) != 0 && opts[0] != "--model" && slices.Contains(opts, "--model") {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		if args[0] == "tui" && (len(opts) == 1 || len(opts) == 2 && opts[1] != "") && opts[0] == "--library" {
+		if args[0] == "tui" && (len(opts) == 1 || len(opts) == 2 && validPath(opts[1])) && opts[0] == "--library" {
 			load := config.LoadResolved
 			if len(opts) == 2 {
 				load = optionalConfig
@@ -384,14 +389,14 @@ func runCLI(args []string, stdout, stderr io.Writer, play func(config.Config, io
 		var preset, rig, model, diagnostics string
 		if args[0] == "tui" && len(opts) > 0 && opts[0] == "--model" {
 			if !(len(opts) == 2 || len(opts) == 4 && opts[2] == "--block-frames") ||
-				strings.TrimSpace(opts[1]) == "" || strings.HasPrefix(opts[1], "--") {
+				!validPath(opts[1]) {
 				fmt.Fprint(stderr, usage)
 				return 2
 			}
 			model, opts = opts[1], opts[2:]
 		}
 		var scale *float64
-		if args[0] == "tui" && len(opts) >= 2 && opts[0] == "--rig" && opts[1] != "" {
+		if args[0] == "tui" && len(opts) >= 2 && opts[0] == "--rig" && validPath(opts[1]) {
 			rig, opts = opts[1], opts[2:]
 			if len(opts) >= 2 && opts[0] == "--full-scale-dbu" {
 				var err error
@@ -403,7 +408,7 @@ func runCLI(args []string, stdout, stderr io.Writer, play func(config.Config, io
 				opts = opts[2:]
 			}
 		}
-		if rig == "" && args[0] == "tui" && len(opts) >= 2 && opts[0] == "--preset" && opts[1] != "" {
+		if rig == "" && args[0] == "tui" && len(opts) >= 2 && opts[0] == "--preset" && validPath(opts[1]) {
 			preset, opts = opts[1], opts[2:]
 		}
 		var compare [2]string
@@ -412,8 +417,7 @@ func runCLI(args []string, stdout, stderr io.Writer, play func(config.Config, io
 		var di string
 		var reampBPM int
 		if args[0] == "tui" && rig == "" && preset == "" && model == "" && len(opts) > 0 && opts[0] == "--reamp" {
-			valid := func(s string) bool { return strings.TrimSpace(s) != "" && !strings.HasPrefix(s, "--") }
-			if len(opts) < 3 || !valid(opts[1]) || !valid(opts[2]) {
+			if len(opts) < 3 || !validPath(opts[1]) || !validPath(opts[2]) {
 				fmt.Fprint(stderr, usage)
 				return 2
 			}
@@ -427,7 +431,7 @@ func runCLI(args []string, stdout, stderr io.Writer, play func(config.Config, io
 				reampBPM, opts = bpm, opts[:n-2]
 			}
 			if len(opts) > 0 {
-				if !valid(opts[0]) {
+				if !validPath(opts[0]) {
 					fmt.Fprintln(stderr, "Provide two Rigs for A/B options")
 					return 2
 				}
@@ -448,7 +452,6 @@ func runCLI(args []string, stdout, stderr io.Writer, play func(config.Config, io
 		}
 		// A comparison owns the entire remainder of the command line.
 		if args[0] == "tui" && rig == "" && preset == "" && len(opts) >= 2 && opts[0] == "--riff" {
-			validPath := func(v string) bool { return strings.TrimSpace(v) != "" && !strings.HasPrefix(v, "--") }
 			switch {
 			case opts[1] == "--compare" && len(opts) >= 4 && validPath(opts[2]) && validPath(opts[3]):
 				compare, opts = [2]string{opts[2], opts[3]}, opts[4:]
@@ -493,7 +496,7 @@ func runCLI(args []string, stdout, stderr io.Writer, play func(config.Config, io
 		withLibrary := rig != "" && len(opts) > 0 && opts[0] == "--library"
 		if withLibrary {
 			opts = opts[1:]
-			if len(opts) > 0 && opts[0] != "" && !strings.HasPrefix(opts[0], "--") {
+			if len(opts) > 0 && validPath(opts[0]) {
 				dir, opts = opts[0], opts[1:]
 			}
 		}
@@ -542,7 +545,7 @@ func runCLI(args []string, stdout, stderr io.Writer, play func(config.Config, io
 			}
 			frames, opts = n, opts[2:]
 		}
-		if len(opts) == 2 && opts[0] == "--diagnostics" && opts[1] != "" {
+		if len(opts) == 2 && opts[0] == "--diagnostics" && validPath(opts[1]) {
 			diagnostics = opts[1]
 		} else if len(opts) != 0 {
 			fmt.Fprint(stderr, usage)

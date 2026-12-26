@@ -53,7 +53,7 @@ The `[audio]` table is required. In **JSON**, also supply `input_channel`, `samp
 
 **Latency and CPU.** At 48 kHz, 128 frames span about 2.67 ms. This is one block, only part of the total latency. Try 64 for a shorter block if processing keeps up. Smaller blocks increase callback frequency and leave less time per call. If you hear dropouts, try 256 or 512 and check [diagnostics](bench.md). Increasing the block size adds buffering time and does not directly improve tone quality.
 
-**Live sound.** Try `room_percent = 8` for a subtle room effect. Leave `auto_nam_dbu` out unless you measured the interface at its current gain. Guitar peaks in dBFS cannot provide this number. A nonzero manual IN on the first stage overrides automatic trim. Mute before returning IN to 0 dB because automatic trim can change the level substantially. Both options affect live guitar only. See [calibration rules](architecture.md#live-guitar-processing).
+**Live sound.** Try `room_percent = 8` for a subtle room effect. Leave `auto_nam_dbu` out unless you measured the interface at its current gain. Guitar peaks in dBFS cannot provide this number. A nonzero manual IN on the first stage overrides automatic trim. Mute before returning IN to 0 dB because automatic trim can change the level substantially. The room effect applies only to live guitar. Both `rig compare` and `rig check --sound` use the configured `auto_nam_dbu` offline. See [calibration rules](architecture.md#live-guitar-processing).
 
 ## Startup NAM, Preset or Rig
 

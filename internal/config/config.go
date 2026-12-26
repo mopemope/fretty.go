@@ -334,13 +334,9 @@ func LoadResolved(path string) (Config, error) {
 			return Config{}, err
 		}
 	}
-	if !filepath.IsAbs(path) {
-		dir, err := os.Getwd()
-		if err != nil {
-			return Config{}, err
-		}
-		// Keep symlink/.. components intact when pinning the source.
-		path = strings.TrimSuffix(dir, "/") + "/" + path
+	path, err := absolutePath(path)
+	if err != nil {
+		return Config{}, err
 	}
 	cfg, err := Load(path)
 	if err != nil {
@@ -364,8 +360,15 @@ func LoadResolved(path string) (Config, error) {
 	}
 	for i, dir := range []*string{&cfg.ModelDir, &cfg.IRDir, &cfg.PresetDir, &cfg.RigDir} {
 		cfg.directoryValues[i] = *dir
-		if *dir != "" && !filepath.IsAbs(*dir) {
-			*dir = filepath.Join(base, *dir)
+		if *dir == "" {
+			continue
+		}
+		if !filepath.IsAbs(*dir) {
+			*dir = strings.TrimSuffix(base, "/") + "/" + *dir
+		}
+		*dir, err = AbsoluteAssetPath(*dir)
+		if err != nil {
+			return Config{}, err
 		}
 	}
 	if cfg.ModelDir != "" {
@@ -408,9 +411,39 @@ func resolveAsset(path, base, file string) string {
 	return dir + file
 }
 
+// AbsoluteAssetPath pins a path for the catalog or a save operation.
+// Resolve the existing prefix through the last ".." before Clean or Abs
+// can collapse a symlink and its parent. Leave the leaf (possibly a symlink
+// or a directory that has yet to be created) untouched.
+func AbsoluteAssetPath(path string) (string, error) {
+	path, err := absolutePath(path)
+	if err != nil {
+		return "", err
+	}
+	path, err = resolveParentSteps(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(path), nil
+}
+
+func resolveParentSteps(path string) (string, error) {
+	i := strings.LastIndex(path+"/", "/../")
+	if i < 0 {
+		return path, nil
+	}
+	prefix, err := filepath.EvalSymlinks(path[:i+3])
+	if err != nil {
+		return "", err
+	}
+	return prefix + path[i+3:], nil
+}
+
 // ExplicitModelPath resolves a single user-entered path from the working
 // directory. Leave symlink/.. components for the OS to resolve.
-func ExplicitModelPath(path string) (string, error) {
+func ExplicitModelPath(path string) (string, error) { return absolutePath(path) }
+
+func absolutePath(path string) (string, error) {
 	if filepath.IsAbs(path) {
 		return path, nil
 	}
