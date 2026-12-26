@@ -152,7 +152,7 @@ type chain struct {
 	practice             PracticeTempo
 	dryFX                bool
 	bypassDelay          laneState
-	muted                bool
+	muted, deferLiveMix  bool
 	pitch                *shifter
 	pitchStarted         bool
 	pitchFade, pitchWait int
@@ -534,7 +534,9 @@ func (c *chain) process(left, right []float32, p *plan) bool {
 			if r != nil {
 				r = r[:n]
 			}
-			if !s.processWet(x[:n], r, c.dry[:n], b, a, c.muted) {
+			s.ramp.set(a, b.Mix, s.active && !c.muted, s.active && c.deferLiveMix)
+			s.active = true
+			if !s.processWet(x[:n], r, c.dry[:n], a) {
 				return false
 			}
 		}
@@ -591,10 +593,8 @@ func (c *chain) process(left, right []float32, p *plan) bool {
 	return c.master.process(left, &p.master) && (right == nil || c.right.master.process(right, &p.master))
 }
 
-func (s *stage) processWet(x, right, dry []float32, b *BlockEdit, a *blockParams, muted bool) bool {
+func (s *stage) processWet(x, right, dry []float32, a *blockParams) bool {
 	ramp := &s.ramp
-	ramp.set(a, b.Mix, s.active && !muted)
-	s.active = true
 	if s.merged && s.second != nil {
 		// Finish R before reusing the dry scratch for L.
 		if ramp.needsDry() {
