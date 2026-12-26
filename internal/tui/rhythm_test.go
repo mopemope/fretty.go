@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/mopemope/fretty/internal/dsp"
+	"github.com/mopemope/fretty/internal/tuner"
 )
 
 func TestRhythmControls(t *testing.T) {
@@ -208,6 +210,21 @@ func TestRhythmPracticeTempo(t *testing.T) {
 	key('r')
 	if p.click.BPM != 61 {
 		t.Fatal(p.click)
+	}
+}
+
+func TestRhythmMeterHintsInEditor(t *testing.T) {
+	for _, edit := range []rune{'e', tea.KeyF5} {
+		p, _ := testLibrary(t)
+		p.latest = func() tuner.Reading { return tuner.Reading{} }
+		p.width, p.height = 90, 28
+		showKeys(&p, tea.KeyF10, 'b', tea.KeyEsc, edit, 'u', 'd')
+		view := panelView(t, p, "Drums need 4/4", "Drums 4/4 only")
+		if strings.Contains(view, "F10") || p.page == 0 {
+			t.Fatal("editor advertised unavailable Rhythm controls", view)
+		}
+		showKeys(&p, tea.KeyEsc, 'd')
+		panelView(t, p, "F10 b Meter")
 	}
 }
 

@@ -35,7 +35,8 @@ Esc returns one level from Tuner to the previous panel or from Rig edit to Amp. 
 
 - **Help** outside search allows `m` to mute and `q` to quit. Close Help before pressing `u` to unmute. Ctrl+C exits immediately.
 - **Rig edit** cycles through Rig → Gate → EQ → Master → Amp with `e`. Select a field with ↑/↓ or Tab, change it with ←/→ and select stages with `j` or `l`. When the list fits, the arrow marks the active field. Smaller views show its position and the total field count. Wide Rig and FX editors show **CURRENT** beside **BASELINE** when the loaded or saved settings still match the chain. Synced delay times use the current tempo in both columns.
-- **Library** opens muted with `i`. Use `g` to stay live when already unmuted with live switching available. Press `m` before typing. Esc cancels search. At the discard prompt, `y` discards and `n` or Esc cancels. Preview uses `y` to keep or `n` to revert.
+- **Library** opens muted with `i`. Use `g` to stay live when already unmuted with live switching available. Press `m` before typing. Esc cancels search. At the discard prompt, `y` discards and `n` or Esc cancels.
+- **Library Preview** reserves `y` to keep and `n` to revert. If either key normally controls Bypass, use `b` during Preview. Esc releases a selected Amp knob. Without a selection, Esc requests quit. Keep or revert before using F10 Rhythm or F12 Play.
 - See [Playing and recording](playing.md) for level resets, Tuner, Rhythm, recording and Compare. See [My Tones](models.md) for loading sounds and comparing AI candidates.
 
 ### Display and shortcut preferences

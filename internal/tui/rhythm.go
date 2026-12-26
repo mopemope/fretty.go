@@ -65,6 +65,10 @@ func (p *panel) syncRhythm() {
 	}
 }
 
+func (p panel) canOpenRhythm() bool {
+	return p.latest != nil && p.page == 0 && !p.menuOpen && p.rigSlots == nil && p.canNavigate()
+}
+
 func (p *panel) rhythmKey(key string, repeat bool) {
 	c := p.click
 	switch key {
@@ -75,7 +79,10 @@ func (p *panel) rhythmKey(key string, repeat bool) {
 		}
 		drums := key == "d"
 		if drums && dsp.MeterBeats(c.Meter) != 4 {
-			p.editNotice = "Drums need 4/4 · F10 → b"
+			p.editNotice = "Drums need 4/4"
+			if p.canOpenRhythm() {
+				p.editNotice += " · F10 → b"
+			}
 			return
 		}
 		p.clicking = !p.clicking || p.drums != drums
@@ -350,13 +357,19 @@ func (p panel) clickLines(w int) []string {
 	hints := strings.TrimSpace(tempo + "  ,. Vol")
 	if p.page == 0 {
 		if p.patternHint && (!p.clicking || !p.drums) {
-			hints = "Shift+D " + drumNames[c.Pattern] + "  F10 Rhythm"
+			hints = "Shift+D " + drumNames[c.Pattern]
 		} else {
-			hints += "  Shift+D Next  F10 Rhythm"
+			hints += "  Shift+D Next"
+		}
+		if p.canOpenRhythm() {
+			hints += "  F10 Rhythm"
 		}
 	}
 	if dsp.MeterBeats(c.Meter) != 4 {
-		hints = "F10 b Meter · Drums 4/4 only"
+		hints = "Drums 4/4 only"
+		if p.canOpenRhythm() {
+			hints = "F10 b Meter · " + hints
+		}
 	}
 	if ansi.StringWidth(hints) > w {
 		hints = strings.ReplaceAll(hints, "  ", " ")

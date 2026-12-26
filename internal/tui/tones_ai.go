@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -36,10 +37,28 @@ var errExpired = errors.New("Expired · F5 Refresh")
 var errAIChanged = errors.New("Assets changed · F5 Refresh")
 var errQueue = errors.New("Queue unavailable · F5 Retry")
 
-// Immutable for one refresh. Only the requested batch is resolved.
+// Resolve each requested batch once per refresh. Revisiting a set must
+// keep the original receipts for the load-time check, including Downloads.
 type aiSets struct {
-	batches []toneplan.Batch
-	catalog *library.Catalog
+	batches  []toneplan.Batch
+	catalog  *library.Catalog
+	resolved []*AIProposal
+	receipts map[string]assetcredit.Receipt
+}
+
+// A download can be inspected anew in another batch. Keep the first
+// receipt per path, including missing receipts and same-hash copies.
+func (sets aiSets) rememberReceipts(rig *dsp.Rig, receipts []assetcredit.Receipt) bool {
+	if rig == nil || len(receipts) == 0 || len(receipts) != len(rig.Blocks) {
+		return false
+	}
+	for i, b := range rig.Blocks {
+		if first, ok := sets.receipts[b.File]; ok && first != receipts[i] {
+			return false
+		}
+		sets.receipts[b.File] = receipts[i]
+	}
+	return true
 }
 
 func (sets aiSets) index(id string) int {
@@ -75,6 +94,12 @@ func (r *aiResult) read(ctx context.Context, cfg config.Config, fullScale *float
 		r.err = errExpired
 		return
 	}
+	for _, ai := range r.sets.resolved {
+		if ai.Batch == r.batch {
+			r.ai = ai
+			return
+		}
+	}
 	if r.sets.catalog == nil {
 		catalog, err := library.ScanEditor(cfg)
 		if err != nil {
@@ -84,16 +109,20 @@ func (r *aiResult) read(ctx context.Context, cfg config.Config, fullScale *float
 		r.sets.catalog = catalog
 	}
 	batch := r.sets.batches[i]
+	// Only an accepted scan may publish new receipts to the chooser.
+	seen := make(map[string]assetcredit.Receipt)
+	maps.Copy(seen, r.sets.receipts)
+	r.sets.receipts = seen
 	resolver := toneplan.Resolver{Catalog: r.sets.catalog}
 	ai := &AIProposal{Batch: batch.ID, plans: batch.Plans, Slot: -1, receipts: make([][]assetcredit.Receipt, len(batch.Plans))}
 	for i, spec := range batch.Plans {
 		preset, receipts, err := resolver.ResolveWithReceipts(ctx, spec)
-		ai.receipts[i] = receipts
-		if err != nil || len(ai.receipts[i]) == 0 {
+		if err != nil || !r.sets.rememberReceipts(preset.Rig, receipts) {
 			ai.Presets = append(ai.Presets, config.Preset{})
 			ai.Labels = append(ai.Labels, fmt.Sprintf("%d unavailable", i+1))
 			continue
 		}
+		ai.receipts[i] = receipts
 		preset.Rig.FullScale = fullScale
 		preset.Name = cleanLabel(filepath.Base(preset.Rig.Blocks[0].File))
 		m, amp := preset.Rig.Master, preset.Rig.Blocks[0]
@@ -115,6 +144,7 @@ func (r *aiResult) read(ctx context.Context, cfg config.Config, fullScale *float
 		ai.Labels = append(ai.Labels, label)
 	}
 	r.ai = ai
+	r.sets.resolved = append(slices.Clip(r.sets.resolved), ai)
 }
 
 // Keep the receipt itself, since the block alone cannot distinguish an

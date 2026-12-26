@@ -21,7 +21,7 @@ func credit(e library.Entry) (Credit, error) {
 		return Credit{}, Changed
 	}
 	if state == assetcredit.Verified {
-		if e.Role != r.Role {
+		if e.Role != r.Role || e.Author != r.Author || e.Source != r.Source || e.License != r.License {
 			return Credit{}, Changed
 		}
 		return Credit(r.Credit), nil

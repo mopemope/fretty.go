@@ -906,7 +906,7 @@ func (p panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.practice.open = true
 			return p, nil
 		}
-		if key == "f10" && !msg.IsRepeat && p.latest != nil && p.page == 0 && !p.menuOpen && p.rigSlots == nil && p.canNavigate() {
+		if key == "f10" && !msg.IsRepeat && p.canOpenRhythm() {
 			p.rhythm = &rhythmPanel{editDrums: p.drums, entryBPM: p.click.BPM}
 			return p, nil
 		}
@@ -1144,6 +1144,18 @@ func (p panel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				if p.browser.visible || key == "i" || key == "g" || p.browser.session.Return != nil && (key == "y" || key == "n") {
 					return p.libraryKey(msg)
+				}
+				// Preview keeps Amp's knob and bypass controls, but blocks navigation.
+				if p.browser.session.Return != nil && p.page == 0 && !p.blurred && !p.small() {
+					switch {
+					case key == "esc" && p.knob != 0:
+						p.knob = 0
+						return p, nil
+					case key == p.bypassKey():
+						key = "b"
+					case key == "b":
+						return p, nil
+					}
 				}
 			}
 			if (key == "ctrl+z" || key == "ctrl+y") && p.canNavigate() {
