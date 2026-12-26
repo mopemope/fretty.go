@@ -468,6 +468,22 @@ func (m *Mono) wet(x, right []float32, p *plan) bool {
 	return true
 }
 
+// Drop queued audio once per mute, even if the next block is audible.
+// NAM continues to advance normally, with silence for actual muted frames.
+func (c *chain) resetHistory(p *plan) {
+	if b := c.mixer; b != nil {
+		b.left.filled, b.right.filled = 0, 0
+	}
+	for i := range c.stages {
+		c.stages[i].resetFilters()
+	}
+	c.master.muteMaster(p)
+	c.right.master.muteMaster(p)
+	c.resetOversampling()
+	c.resetPitch()
+	c.fx = fxState{}
+}
+
 func (c *chain) process(left, right []float32, p *plan) bool {
 	c.gate.apply(left, c.dry[:len(left)], p.gate, p.Gate.Enabled)
 	if !c.applyPitch(left, p.shift) {

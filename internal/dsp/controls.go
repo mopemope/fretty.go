@@ -68,7 +68,9 @@ var coefficients = func() [MaxGainDB - MinGainDB + 1]float32 {
 // SetMuted may run concurrently with Process. Each block uses one setting.
 func (c *Controls) SetMuted(muted bool) {
 	if muted {
-		c.playback.And(^(audible | tempoMask))
+		// Invalidate history in the same operation that closes the gate.
+		// A later unmute cannot erase the pending reset.
+		c.playback.And(^(audible | tempoMask | historyOK))
 	} else {
 		c.learn.Store(nil)
 		c.playback.Or(audible)
@@ -76,7 +78,7 @@ func (c *Controls) SetMuted(muted bool) {
 }
 
 // Playback packs BPM (zero means off), audible, drums, two pattern bits,
-// count-in and a session number. Publish them together at block boundaries.
+// count-in, history validity and a session number at block boundaries.
 // Increment the upper bits on start so even a rapid off/on resets the beat.
 const (
 	tempoMask   uint32 = 255
@@ -85,7 +87,8 @@ const (
 	patternUnit uint32 = 1024
 	patternMask uint32 = 3 * patternUnit
 	countIn     uint32 = 4096
-	newBeat     uint32 = 8192
+	historyOK   uint32 = 8192
+	newBeat     uint32 = 16384
 	MinBPM             = 40
 	MaxBPM             = 240
 )
@@ -135,7 +138,7 @@ func (c *Controls) setRhythm(bpm int, mode uint32) {
 func (c *Controls) ProbeRhythm(source *Controls) {
 	c.SetDelayTempo(source.DelayTempo())
 	play := source.playback.Load()
-	c.playback.Store(play &^ (audible | countIn))
+	c.playback.Store(play &^ (audible | countIn | historyOK))
 	c.rhythmGains.Store(source.rhythmGains.Load())
 }
 
