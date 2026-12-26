@@ -331,17 +331,21 @@ func (s *shifter) process(x []float32) bool {
 	return true
 }
 
+func (c *chain) resetPitch() {
+	if c.pitch != nil {
+		clear(c.pitch.history[:])
+		if c.pitch.down {
+			c.pitch.old, c.pitch.fresh, c.pitch.age, c.pitch.onset = c.pitch.start, c.pitch.start, 0, downState{}
+		}
+	}
+	c.pitch, c.pitchStarted = nil, false
+}
+
 // Cross through dry when enabling or disabling. Only one shifter runs at a time.
 // A fresh stream (including a gapless candidate) starts fully wet.
 func (c *chain) applyPitch(x []float32, next *shifter) bool {
 	if c.muted {
-		if c.pitch != nil {
-			clear(c.pitch.history[:])
-			if c.pitch.down {
-				c.pitch.old, c.pitch.fresh, c.pitch.age, c.pitch.onset = c.pitch.start, c.pitch.start, 0, downState{}
-			}
-		}
-		c.pitch, c.pitchStarted = nil, false
+		c.resetPitch()
 		return true
 	}
 	if !c.pitchStarted {

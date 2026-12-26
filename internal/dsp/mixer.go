@@ -49,7 +49,6 @@ type laneState struct {
 
 type branchMixer struct {
 	left, right laneState
-	muted       bool
 	lag         int
 }
 

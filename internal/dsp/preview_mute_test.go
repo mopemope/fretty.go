@@ -4,7 +4,7 @@ import "testing"
 
 func TestFXPreviewMuteBoundary(t *testing.T) {
 	m := fxProcessor(t, FX{})
-	play := m.playback.Load()
+	play := m.blockPlayback()
 	// Model a callback interrupted after taking the transport snapshot.
 	m.SetMuted(true)
 	edit := m.Settings()
