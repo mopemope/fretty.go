@@ -883,3 +883,47 @@ func TestToneSubcommandHelp(t *testing.T) {
 		t.Fatal("unknown tone command")
 	}
 }
+
+func TestUnusedMissingParentDoesNotBlockConfigOrBypass(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/config.toml"
+	const body = "schema_version=1\npreset_dir='missing/../presets'\n[audio]\ninput_device='a'\noutput_device='b'\n"
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"config", "validate", "--file", path}, {"bypass", "--file", path}} {
+		var stderr bytes.Buffer
+		called := false
+		code := runCLI(args, io.Discard, &stderr, func(cfg config.Config, _ io.Writer, _ bool, _ string, _ *dsp.Mono) error {
+			called = true
+			if cfg.PresetDir != dir+"/missing/../presets" {
+				t.Errorf("changed unresolved path to %q", cfg.PresetDir)
+			}
+			return nil
+		})
+		if code != 0 || called != (args[0] == "bypass") {
+			t.Errorf("%v: code %d, called %t, %s", args, code, called, stderr.String())
+		}
+	}
+}
+
+func TestDoctorExcludesPhysicalModelParent(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(b+"/sub", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(b+"/sub", a+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	path := a + "/config.toml"
+	const body = "schema_version=1\nmodel_file='link/../amp.nam'\n[audio]\ninput_device='a'\noutput_device='b'\n"
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_DATA_HOME", b)
+	var out bytes.Buffer
+	doctor(path, &out)
+	if !strings.Contains(out.String(), "outside the workspace and asset folders") {
+		t.Fatal(out.String())
+	}
+}

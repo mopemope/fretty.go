@@ -355,3 +355,38 @@ func TestRigBackupRejectsRestoredFileAsDirectory(t *testing.T) {
 		t.Fatal("unexpected backup file", err)
 	}
 }
+
+func TestBackupRestoreUsesPhysicalParent(t *testing.T) {
+	dir, p := fixture(t)
+	cfg := config.Config{RigDir: t.TempDir(), AssetDirs: config.AssetDirs{ModelDir: dir}}
+	if err := SaveAs(cfg.RigDir, "ref.json", p); err != nil {
+		t.Fatal(err)
+	}
+	a, b := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(b+"/sub", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(b+"/sub", a+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	base := a + "/link/../"
+	if err := BackupRigs(cfg, "ref.json", base+"backup.json"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a + "/backup.json"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("wrote to lexical parent", err)
+	}
+	writeBackupFixture(t, a+"/backup.json", []byte("wrong input"))
+	if _, err := RestoreRigs(cfg.AssetDirs, base+"backup.json", base+"restored"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(b + "/restored/ref.json"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a + "/restored"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("restored to lexical parent", err)
+	}
+	if err := BackupRigs(cfg, "ref.json", a+"/missing/../other.json"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("missing parent", err)
+	}
+}

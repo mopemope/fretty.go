@@ -23,7 +23,9 @@ func (c *Catalog) TonePacks(kind string) []TonePack {
 	if kind == "nam" {
 		root, _ = c.NAMFolder()
 	}
-	if root == "" {
+	// An unresolved optional root can contain "..". Rel would classify
+	// files from another scan root under its lexical replacement.
+	if root == "" || root != filepath.Clean(root) {
 		return nil
 	}
 	ext := ".nam"

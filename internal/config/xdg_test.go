@@ -415,3 +415,21 @@ func TestAssetDirectoriesFollowSymlinkParent(t *testing.T) {
 		t.Fatalf("resolved %q %+v", cfg.ModelFile, cfg.LibraryDirectories())
 	}
 }
+
+func TestConfigParentLinkAfterParentStep(t *testing.T) {
+	root, settings := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(root+"/sub", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(settings, root+"/settings"); err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Replace(string(example), `model_file = ""`, `model_dir = "."`, 1)
+	if err := os.WriteFile(settings+"/config.toml", []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadResolved(root + "/sub/../settings/config.toml")
+	if err != nil || cfg.ModelDir != settings {
+		t.Fatal(cfg.ModelDir, err)
+	}
+}

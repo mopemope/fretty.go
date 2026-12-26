@@ -701,3 +701,39 @@ func TestRecordingPairLimit(t *testing.T) {
 		t.Fatal(r.Status())
 	}
 }
+
+func TestRecordingExcludesPhysicalModelParent(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	if err := os.Mkdir(b+"/sub", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(b+"/sub", a+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../nam/testdata/synthetic.nam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b+"/amp.nam", raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{Audio: config.Audio{InputDevice: "in", OutputDevice: "out", SampleRateHz: 48000, BlockFrames: 128}, Preset: config.Preset{ModelFile: a + "/link/../amp.nam"}}
+	stop := errors.New("mock start")
+	start := func(_ config.Audio, _ *dsp.Mono, _ io.Writer, _ *diagnostics, _ riffSource, _ *analysis, r *recorder) (*stream, error) {
+		for _, home := range []string{b, a} {
+			t.Setenv("XDG_DATA_HOME", home)
+			w, err := r.open()
+			if err == nil {
+				w.Finish(stop, nil, nil)
+			}
+			if home == b && (err == nil || !strings.Contains(err.Error(), "asset folders")) || home == a && err != nil {
+				t.Errorf("home %s, asset directory %s: %v", home, b, err)
+			}
+		}
+		return nil, stop
+	}
+	if err := runWith(t.Context(), cfg, nil, io.Discard, true, "", nil, start); !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+}

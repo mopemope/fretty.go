@@ -14,6 +14,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/mopemope/fretty/internal/assetpath"
 	"github.com/mopemope/fretty/internal/config"
 	"github.com/mopemope/fretty/internal/dsp"
 )
@@ -130,7 +131,7 @@ func writeRig(dir, filename string, p config.Preset, importMetadata bool, saved 
 	if isTemporaryRig(filename) || !filepath.IsLocal(filename) || filename != filepath.Base(filename) || (ext != ".json" && ext != ".toml" && !(overwrite && ext == ".rig")) {
 		return errors.New("Save a .json or .toml file directly in the destination directory")
 	}
-	dir, err := config.AbsoluteAssetPath(dir)
+	dir, err := assetpath.Clean(dir)
 	if err != nil {
 		return err
 	}
@@ -165,7 +166,7 @@ func writeRig(dir, filename string, p config.Preset, importMetadata bool, saved 
 		if !savableSource(b.Source) {
 			return errors.New("Remove credentials and query parameters from source")
 		}
-		abs, err := config.AbsoluteAssetPath(b.File)
+		abs, err := assetpath.Clean(b.File)
 		if err != nil {
 			return err
 		}

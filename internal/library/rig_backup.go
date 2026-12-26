@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/mopemope/fretty/internal/assetpath"
 	"github.com/mopemope/fretty/internal/config"
 	"github.com/mopemope/fretty/internal/dsp"
 )
@@ -63,7 +64,7 @@ func BackupRigs(cfg config.Config, name, out string) error {
 	if cfg.RigDir == "" {
 		return errors.New("Set rig_dir in the FretTTY config")
 	}
-	root, err := filepath.Abs(cfg.RigDir)
+	root, err := assetpath.Clean(cfg.RigDir)
 	if err != nil {
 		return err
 	}
@@ -145,7 +146,11 @@ func backupBlock(dirs config.AssetDirs, b dsp.Block) (dsp.Block, error) {
 	if err != nil {
 		return dsp.Block{}, err
 	}
-	rel, err := filepath.Rel(root, b.File)
+	file, err := assetpath.Clean(b.File)
+	if err != nil {
+		return dsp.Block{}, err
+	}
+	rel, err := filepath.Rel(root, file)
 	if err != nil || !validBackupPath(rel) {
 		return dsp.Block{}, errors.New("Place the asset under its configured model_dir or ir_dir")
 	}
@@ -202,7 +207,7 @@ func backupAssetRoot(dirs config.AssetDirs, kind string) (string, error) {
 	if root == "" {
 		return "", fmt.Errorf("Set an asset directory for %s", kind)
 	}
-	return filepath.Abs(root)
+	return assetpath.Clean(root)
 }
 
 // Check and restore share one bounded catalog and the same file verification.
@@ -217,7 +222,7 @@ func RestoreRigs(dirs config.AssetDirs, file, outDir string) ([]RestoreReference
 		if folder == "" {
 			continue
 		}
-		path, err := filepath.Abs(folder)
+		path, err := assetpath.Clean(folder)
 		if err != nil {
 			return nil, err
 		}
@@ -413,7 +418,7 @@ func directRegular(path string) error {
 
 func readRigBackup(path string) (rigBackup, error) {
 	var b rigBackup
-	path, err := filepath.Abs(path)
+	path, err := assetpath.Clean(path)
 	if err != nil {
 		return b, err
 	}
@@ -452,7 +457,7 @@ func newBackupDestination(path string) (dir, target string, err error) {
 	if path == "" {
 		return "", "", errors.New("Specify a new output path")
 	}
-	target, err = filepath.Abs(path)
+	target, err = assetpath.Clean(path)
 	if err != nil {
 		return "", "", err
 	}
