@@ -855,3 +855,31 @@ func TestRecordingCompareCLI(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaybackOptionsNeedPaths(t *testing.T) {
+	for _, flag := range []string{"--diagnostics", "--file", "--rig", "--preset", "--library", "--model"} {
+		for _, path := range []string{"--demo", "--library", "--riff", "--compare", "--compare-factors", "--unknown", "  "} {
+			args := []string{"tui", flag, path}
+			if flag != "--file" {
+				args = []string{"tui", "--file", "../../examples/config.json", flag, path}
+			}
+			called := false
+			code := runCLI(args, io.Discard, io.Discard, func(config.Config, io.Writer, bool, string, *dsp.Mono) error { called = true; return nil })
+			if code != 2 || called {
+				t.Errorf("%v: exit %d playback=%v", args, code, called)
+			}
+		}
+	}
+}
+
+func TestToneSubcommandHelp(t *testing.T) {
+	for _, name := range []string{"evaluate", "import", "match", "search", "guide", "history", "compare", "similar", "shape", "refine", "plan"} {
+		var out, errs bytes.Buffer
+		if run([]string{"help", "tone", name}, &out, &errs) != 0 || errs.Len() != 0 || !strings.Contains(out.String(), "fretty tone "+name+" ") {
+			t.Fatalf("%s: %s %s", name, out.String(), errs.String())
+		}
+	}
+	if printCommandHelp([]string{"help", "tone", "unknown"}, io.Discard) {
+		t.Fatal("unknown tone command")
+	}
+}

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -131,4 +132,48 @@ func TestEscapeAfterFocusRecovery(t *testing.T) {
 			t.Fatal(p.View().Content)
 		}
 	}
+}
+
+func TestPreviewEditorGainHint(t *testing.T) {
+	p, s := testLibrary(t)
+	showKeys(&p, 'i', 'd')
+	applyPackMessage(&p, sendLibrary(&p, 'v')())
+	if s.Next == nil || s.Return == nil {
+		t.Fatal("no preview")
+	}
+	p = sessionPanel(s.Next, s)
+	s.Next = nil
+	p.width, p.height = 100, 32
+	showKeys(&p, 'e', 'a')
+	panelView(t, p, "Gain A/B on Amp", "y Keep / n Revert")
+	if strings.Contains(p.View().Content, "Esc Back") {
+		t.Fatal("advertised Back during preview")
+	}
+	sendLibrary(&p, 'y')
+	if s.Return != nil || strings.Contains(p.View().Content, "Revert") {
+		t.Fatal("stale preview controls after Keep")
+	}
+	sendLibrary(&p, tea.KeyEsc)
+	if p.quitting || p.page != 0 {
+		t.Fatal("Esc did not return to Amp after Keep")
+	}
+}
+
+func TestPlayPreviewFooter(t *testing.T) {
+	p, s := testLibrary(t)
+	showKeys(&p, tea.KeyF12, 'i', 'd')
+	applyPackMessage(&p, sendLibrary(&p, 'v')())
+	if s.Next == nil || s.Return == nil || !s.PlayView {
+		t.Fatal("no Play preview")
+	}
+	p = sessionPanel(s.Next, s)
+	s.Next = nil
+	for _, w := range []int{38, 100} {
+		p.width = w
+		if strings.Contains(p.View().Content, "Esc Back") {
+			t.Fatal(p.View().Content)
+		}
+	}
+	sendLibrary(&p, 'y')
+	panelView(t, p, "Esc Back")
 }

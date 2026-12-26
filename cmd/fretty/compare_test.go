@@ -40,7 +40,7 @@ func TestRigCompare(t *testing.T) {
 		}
 		return path
 	}
-	write("amp.nam", []byte(`{"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[1]}`))
+	write("amp.nam", []byte(`{"version":"0.5.4","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":1,"bias":false},"weights":[1],"metadata":{"input_level_dbu":0}}`))
 	rig := func(db int) string {
 		return write(fmt.Sprintf("%d.json", db), []byte(fmt.Sprintf(`{"schema_version":1,"name":"test","input_db":0,"output_db":%d,"blocks":[{"kind":"nam","id":"amp","file":"amp.nam","mix":1}]}`, db)))
 	}
@@ -62,6 +62,16 @@ func TestRigCompare(t *testing.T) {
 		t.Fatal(code, out.String())
 	}
 	t.Log(out.String())
+	t.Run("configured input calibration", func(t *testing.T) {
+		if err := os.Mkdir(filepath.Join(dir, "fretty"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		write("fretty/config.toml", []byte("schema_version=1\n[audio]\ninput_device='in'\noutput_device='out'\nauto_nam_dbu=-6\n"))
+		var calibrated bytes.Buffer
+		if code := run([]string{"rig", "compare", "--dry", dry, "--oversample", "1", a}, &calibrated, &calibrated); code != 0 || !strings.Contains(calibrated.String(), "-26.00") || strings.Contains(calibrated.String(), "-20.00") {
+			t.Fatal(code, calibrated.String())
+		}
+	})
 	for _, args := range [][]string{{"--bpm", "39", a}, {"--bpm", "241", a}, {}, {"--dry", "", a}, {"--dry", dry, "--dry", dry, a}, {"--dry", wave(2), a}, {"--dry", a, a}, {"--oversample", "auto", a}, {"--full-scale-dbu", "NaN", a}, {a, "missing"}} {
 		out.Reset()
 		if run(append([]string{"rig", "compare"}, args...), &out, io.Discard) == 0 || out.Len() != 0 {

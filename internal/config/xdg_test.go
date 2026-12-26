@@ -391,3 +391,27 @@ func TestDownloadDir(t *testing.T) {
 		t.Fatalf("no home: got %q", got)
 	}
 }
+
+func TestAssetDirectoriesFollowSymlinkParent(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(root+"/live/nested", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("live/nested", root+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	path := root + "/config.toml"
+	const dirs = "model_dir='link/..'\nir_dir='link/../irs'\nrig_dir='link/../rigs'\npreset_dir='link/../presets'\n"
+	body := strings.Replace(string(example), `model_file = ""`, dirs+`model_file = "amp.nam"`, 1)
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadResolved(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := root + "/live"
+	if cfg.ModelFile != live+"/amp.nam" || cfg.IRDir != live+"/irs" || cfg.RigDir != live+"/rigs" || cfg.PresetDir != live+"/presets" {
+		t.Fatalf("resolved %q %+v", cfg.ModelFile, cfg.LibraryDirectories())
+	}
+}

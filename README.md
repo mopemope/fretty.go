@@ -96,7 +96,7 @@ In `[audio]`, set `room_percent = 8` for a short stereo room without an IR file.
 
 For automatic NAM input trim, set `auto_nam_dbu` in the same section to the measured analog level in dBu that reaches digital full scale at your current interface gain (−40 to +40). Omit it if unknown. A guitar peak in dBFS cannot supply this value. Check the startup trim while muted. A nonzero first-stage IN overrides auto trim. Returning IN to 0 dB restores it, which can change volume substantially. Mute before switching between manual and automatic IN. See [calibration rules](docs/architecture.md#live-guitar-processing).
 
-Both options apply to live input only. They leave Rig files, riff comparisons and offline renders unchanged.
+The room effect is for live input only. The [offline Rig comparison and sound check](docs/rig.md#compare-rigs-and-nam-oversampling) also use `auto_nam_dbu`. Neither setting changes saved Rig files.
 
 After the [hardware checks](#every-time-you-play), the standalone `fretty nam` player now tries **2×** before opening the stream. Use `fretty nam --oversample 1` to keep the original processing and skip this timing probe. The TUI still starts at 1× so you can edit tones.
 

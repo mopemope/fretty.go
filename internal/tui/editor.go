@@ -55,7 +55,10 @@ func (p *panel) editKey(key string) bool {
 	}
 	switch key {
 	case "a":
-		e.editNotice = "Gain A/B on Amp · Esc Back"
+		e.editNotice = "Gain A/B on Amp"
+		if p.canGoBack() {
+			e.editNotice += " · Esc Back"
+		}
 		return true
 	case "0":
 		if e.page >= delayPage {

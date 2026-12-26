@@ -70,7 +70,9 @@ func (p panel) playingFrame(w int, state string) (header, footer, reset, reason 
 	footer = "m Mute q Quit"
 	if p.playingView() {
 		title = "PLAY"
-		footer += " Esc Back"
+		if p.canHelp() {
+			footer += " Esc Back"
+		}
 		if p.canRecord() && !p.take.Busy() && !p.muted && p.height <= 12 {
 			footer += " v Record"
 		}
@@ -115,7 +117,7 @@ func (p panel) playingFrame(w int, state string) (header, footer, reset, reason 
 	if p.muted {
 		if ansi.StringWidth(footer+" u Unmute") <= w {
 			footer = strings.Replace(footer, "m Mute", "m Mute u Unmute", 1)
-		} else if p.page != 0 || p.playingView() && p.ampUnsaved() {
+		} else if p.canHelp() && (p.page != 0 || p.playingView() && p.ampUnsaved()) {
 			footer = "m Mute u Unmute q Quit Esc Back ?"
 			if p.playingView() {
 				footer = "m Mute u Unmute q Quit Esc ? Help"

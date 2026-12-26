@@ -258,7 +258,7 @@ type scanOptions struct {
 func scanKind(ctx context.Context, folders []string, dirs config.AssetDirs, editor bool, opts scanOptions) (*Catalog, error) {
 	for _, base := range []*string{&dirs.ModelDir, &dirs.IRDir} {
 		if *base != "" {
-			abs, err := filepath.Abs(*base)
+			abs, err := config.AbsoluteAssetPath(*base)
 			if err != nil {
 				return nil, err
 			}
@@ -271,7 +271,7 @@ func scanKind(ctx context.Context, folders []string, dirs config.AssetDirs, edit
 		if folder == "" {
 			continue
 		}
-		root, err := filepath.Abs(folder)
+		root, err := config.AbsoluteAssetPath(folder)
 		if err != nil {
 			return nil, err
 		}
