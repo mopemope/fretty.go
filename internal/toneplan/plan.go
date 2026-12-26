@@ -266,13 +266,20 @@ func (a *Resolver) referencedEntry(ctx context.Context, ref Ref, kind string) (l
 	return library.Entry{}, Credit{}, Changed
 }
 
-func (a *Resolver) block(ctx context.Context, ref Ref, kind string) (dsp.Block, error) {
+func (a *Resolver) block(ctx context.Context, ref Ref, kind string, receipts *[]assetcredit.Receipt) (dsp.Block, error) {
 	e, cr, err := a.referencedEntry(ctx, ref, kind)
 	if err != nil {
 		return dsp.Block{}, err
 	}
-	if ref.downloaded() && e.Role != "" && e.Role != ref.Role {
+	if e.Role != "" && e.Role != ref.Role {
 		return dsp.Block{}, Unknown
+	}
+	if receipts != nil {
+		var r assetcredit.Receipt
+		if e.CreditState == assetcredit.Verified {
+			r = assetcredit.Receipt{Credit: assetcredit.Credit(cr), SHA: e.Hash, Role: e.Role}
+		}
+		*receipts = append(*receipts, r)
 	}
 	b := e.Block(kind)
 	b.Role = ref.Role
@@ -289,6 +296,21 @@ func Resolve(c *library.Catalog, s PlanSpec, base config.Preset) (config.Preset,
 }
 
 func (a *Resolver) Resolve(ctx context.Context, s PlanSpec, base config.Preset) (config.Preset, error) {
+	return a.resolve(ctx, s, base, nil)
+}
+
+// ResolveWithReceipts snapshots the receipts used to build the displayed
+// proposal. A zero receipt represents an asset without an adjacent receipt.
+func (a *Resolver) ResolveWithReceipts(ctx context.Context, s PlanSpec) (config.Preset, []assetcredit.Receipt, error) {
+	var receipts []assetcredit.Receipt
+	p, err := a.resolve(ctx, s, config.Preset{}, &receipts)
+	if err != nil {
+		return config.Preset{}, nil, err
+	}
+	return p, receipts, nil
+}
+
+func (a *Resolver) resolve(ctx context.Context, s PlanSpec, base config.Preset, receipts *[]assetcredit.Receipt) (config.Preset, error) {
 	var zero config.Preset
 	if ctx.Err() != nil {
 		return zero, cancelled
@@ -312,7 +334,7 @@ func (a *Resolver) Resolve(ctx context.Context, s PlanSpec, base config.Preset) 
 	default:
 		return zero, Unknown
 	}
-	amp, err := a.block(ctx, s.Amp, "nam")
+	amp, err := a.block(ctx, s.Amp, "nam", receipts)
 	if err != nil {
 		return zero, err
 	}
@@ -330,7 +352,7 @@ func (a *Resolver) Resolve(ctx context.Context, s PlanSpec, base config.Preset) 
 		}
 	}
 	if s.Cab != nil {
-		cab, err := a.block(ctx, *s.Cab, "ir")
+		cab, err := a.block(ctx, *s.Cab, "ir", receipts)
 		if err != nil {
 			return zero, err
 		}

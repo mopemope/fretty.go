@@ -41,7 +41,7 @@ type AmpPort struct {
 	// AI is the staged proposal set of the last AI load. Every other load clears it.
 	AI                        *AIProposal
 	IRDir, ModelFile, CabFile string
-	RigDir                    string
+	RigDir, PresetDir         string
 	Blocks                    []dsp.Block
 	FullScale                 *float64
 	PrepareCab                func(string, string) (*dsp.Mono, error)
@@ -489,8 +489,8 @@ func (p panel) finishCapture(msg captureResult) (tea.Model, tea.Cmd) {
 		return p, nil
 	}
 	if msg.err != nil {
-		if msg.err == errExpired {
-			c.ai, c.aiErr, c.status = nil, errExpired.Error(), ""
+		if msg.err == errExpired || msg.err == errAIChanged {
+			c.ai, c.aiErr, c.status = nil, msg.err.Error(), ""
 			return p, nil
 		}
 		c.status = cleanLabel(msg.err.Error())

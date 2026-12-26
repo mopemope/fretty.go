@@ -81,6 +81,14 @@ func TestQueue(t *testing.T) {
 		}
 		ids = append(ids, id)
 	}
+	// Publication uses an exclusive link. A collision must leave every
+	// previously offered set intact, including the oldest one.
+	if err := publishBatch(Batch{ID: ids[1], Plans: []PlanSpec{{Version: 1}}}); !errors.Is(err, os.ErrExist) {
+		t.Fatal(err)
+	}
+	if latest, err := PeekBatchIDs(); err != nil || len(latest) != maxBatches || latest[maxBatches-1] != ids[0] {
+		t.Fatal(latest, err)
+	}
 	// A full queue keeps the newest sets instead of refusing until expiry.
 	id, err := store([]PlanSpec{{Version: 1}})
 	if err != nil {
@@ -91,6 +99,27 @@ func TestQueue(t *testing.T) {
 	}
 	if latest, err := PeekBatchIDs(); err != nil || len(latest) != maxBatches || latest[0] != id || latest[len(latest)-1] != ids[1] {
 		t.Fatal(latest, err)
+	}
+	// Simulate a stop between successful publication and old-set cleanup.
+	stale := filepath.Join(dir, ids[0]+".plan")
+	if err := os.WriteFile(stale, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(stale, at, at); err != nil {
+		t.Fatal(err)
+	}
+	if batches, err := readBatches(false); err != nil || len(batches) != maxBatches {
+		t.Fatal(batches, err)
+	}
+	if _, err := os.Stat(stale); err != nil {
+		t.Fatal("read-only scan deleted a file", err)
+	}
+	if batches, err := Batches(); err != nil || len(batches) != maxBatches {
+		t.Fatal(batches, err)
+	}
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("stale batch was not pruned", err)
 	}
 	// A store interrupted between staging and cleanup must not disable the
 	// queue. Refine reads without maintenance and skips the leftover.
