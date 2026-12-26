@@ -4,6 +4,7 @@ package dsp
 // (or single branch) render advances the persistent state.
 type stageRamp struct {
 	in, out, drive, wetTrim gainRamp
+	mutedMixID              uint64
 	mix, target             float32
 	remaining               int
 
@@ -11,7 +12,7 @@ type stageRamp struct {
 	dry, hold int // bypass position in samples, and wet path refill time
 }
 
-func (r *stageRamp) set(a *blockParams, mix float32, live bool) {
+func (r *stageRamp) set(a *blockParams, mix float32, live, deferLiveMix bool) {
 	ramp := live && !a.settleGains
 	if !ramp || r.drive.target != a.drive {
 		r.drive.set(a.drive, ramp)
@@ -25,8 +26,15 @@ func (r *stageRamp) set(a *blockParams, mix float32, live bool) {
 	if !ramp || r.out.target != a.out {
 		r.out.set(a.out, ramp)
 	}
-	if !live {
+	if !live && !deferLiveMix {
 		r.mix, r.target, r.remaining = mix, mix, 0
+	} else if r.mutedMixID != a.mutedMixID {
+		r.mix, r.target, r.remaining = a.mutedMix, a.mutedMix, 0
+	}
+	r.mutedMixID = a.mutedMixID
+	if deferLiveMix {
+		// Settle only the target already seen by the stage.
+		r.mix, r.remaining = r.target, 0
 	} else if r.target != mix {
 		r.target, r.remaining = mix, fadeSamples
 	}

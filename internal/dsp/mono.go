@@ -145,8 +145,13 @@ func (m *Mono) blockPlan(play uint32) (*plan, uint32) {
 	}
 	m.historyReset = m.wasAudible && (play&historyOK == 0 || current&historyOK == 0)
 	m.wasAudible = play&audible != 0
-	if m.historyReset && m.chain != nil {
-		m.chain.resetHistory(p)
+	if m.chain != nil {
+		// A silent block that overlaps unmute can see a subsequent live
+		// Mix edit in p. Leave that ramp for the first audible block.
+		m.chain.deferLiveMix = !m.wasAudible && current&audible != 0
+		if m.historyReset {
+			m.chain.resetHistory(p)
+		}
 	}
 	return p, play
 }

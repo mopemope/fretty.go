@@ -155,6 +155,8 @@ type Edit struct {
 	Blocks [8]BlockEdit
 }
 type blockParams struct {
+	mutedMixID              uint64
+	mutedMix                float32
 	settleGains             bool
 	fadeBypass              bool
 	in, out, drive, wetTrim float32
@@ -314,6 +316,13 @@ func (c *Controls) updateEffects(e Edit, fadeBypass bool, pair *atomic.Uint32) e
 		next.settleGains = prev.settleGains
 		if pair != nil || next.in != prev.in || next.out != prev.out || next.drive != prev.drive || next.wetTrim != prev.wetTrim {
 			next.settleGains = muted
+		}
+		// A live Mix edit can follow unmute before the next callback.
+		// Keep the last muted value as the starting point of that ramp.
+		next.mutedMixID, next.mutedMix = prev.mutedMixID, prev.mutedMix
+		if muted && e.Blocks[i].Mix != old.Blocks[i].Mix {
+			next.mutedMixID++
+			next.mutedMix = e.Blocks[i].Mix
 		}
 		p.params[i].fadeBypass = old.params[i].fadeBypass
 		if e.Blocks[i].Bypass != old.Blocks[i].Bypass {
