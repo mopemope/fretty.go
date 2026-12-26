@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mopemope/fretty/internal/assetpath"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -334,7 +335,7 @@ func LoadResolved(path string) (Config, error) {
 			return Config{}, err
 		}
 	}
-	path, err := absolutePath(path)
+	path, err := assetpath.Absolute(path)
 	if err != nil {
 		return Config{}, err
 	}
@@ -347,12 +348,10 @@ func LoadResolved(path string) (Config, error) {
 		return Config{}, fmt.Errorf("%q: %w", path, err)
 	}
 	cfg.SourcePath = path
+	// Anchor relative settings to the named config, even if the leaf is a symlink.
 	base := filepath.Dir(path)
-	// Dir cleans ".." lexically, which can change the parent that the OS
-	// actually used to open the config. Do not resolve the config file itself:
-	// a symlink to a config still uses the directory of the named file.
 	if strings.Contains(path, "/../") {
-		dir, _ := filepath.Split(path)
+		dir := assetpath.Parent(path)
 		base, err = filepath.EvalSymlinks(dir)
 		if err != nil {
 			return Config{}, fmt.Errorf("%q: %w", dir, err)
@@ -366,7 +365,7 @@ func LoadResolved(path string) (Config, error) {
 		if !filepath.IsAbs(*dir) {
 			*dir = strings.TrimSuffix(base, "/") + "/" + *dir
 		}
-		*dir, err = AbsoluteAssetPath(*dir)
+		*dir, err = assetpath.Directory(*dir)
 		if err != nil {
 			return Config{}, err
 		}
@@ -411,45 +410,6 @@ func resolveAsset(path, base, file string) string {
 	return dir + file
 }
 
-// AbsoluteAssetPath pins a path for the catalog or a save operation.
-// Resolve the existing prefix through the last ".." before Clean or Abs
-// can collapse a symlink and its parent. Leave the leaf (possibly a symlink
-// or a directory that has yet to be created) untouched.
-func AbsoluteAssetPath(path string) (string, error) {
-	path, err := absolutePath(path)
-	if err != nil {
-		return "", err
-	}
-	path, err = resolveParentSteps(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Clean(path), nil
-}
-
-func resolveParentSteps(path string) (string, error) {
-	i := strings.LastIndex(path+"/", "/../")
-	if i < 0 {
-		return path, nil
-	}
-	prefix, err := filepath.EvalSymlinks(path[:i+3])
-	if err != nil {
-		return "", err
-	}
-	return prefix + path[i+3:], nil
-}
-
 // ExplicitModelPath resolves a single user-entered path from the working
 // directory. Leave symlink/.. components for the OS to resolve.
-func ExplicitModelPath(path string) (string, error) { return absolutePath(path) }
-
-func absolutePath(path string) (string, error) {
-	if filepath.IsAbs(path) {
-		return path, nil
-	}
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSuffix(dir, "/") + "/" + path, nil
-}
+func ExplicitModelPath(path string) (string, error) { return assetpath.Absolute(path) }

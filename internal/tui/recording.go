@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/mopemope/fretty/internal/assetpath"
 	"github.com/mopemope/fretty/internal/recording"
 )
 
@@ -56,11 +57,11 @@ func (p *panel) toggleTake(di, pair bool) {
 	if p.browser != nil && p.rig != nil {
 		dirs = append(dirs, p.browser.session.Dir)
 		if path := p.browser.original.RigPath; path != "" {
-			dirs = append(dirs, filepath.Dir(path))
+			dirs = append(dirs, assetpath.Parent(path))
 		}
 		for _, block := range p.rig.Blocks {
 			if block.File != "" {
-				dirs = append(dirs, filepath.Dir(block.File))
+				dirs = append(dirs, assetpath.Parent(block.File))
 			}
 		}
 	}

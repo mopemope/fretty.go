@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
+	"github.com/mopemope/fretty/internal/assetpath"
 	"github.com/mopemope/fretty/internal/config"
 	"github.com/mopemope/fretty/internal/dsp"
 	"github.com/mopemope/fretty/internal/recording"
@@ -36,7 +36,7 @@ func doctor(path string, w io.Writer) int {
 		if cfg.ModelFile != "" {
 			_, _, err := (dsp.Block{Kind: "nam", File: cfg.ModelFile}).ReadAsset()
 			issue("Model", err)
-			exclude = append(exclude, filepath.Dir(cfg.ModelFile))
+			exclude = append(exclude, assetpath.Parent(cfg.ModelFile))
 		}
 		for _, dir := range cfg.LibraryDirectories() {
 			if dir.Path == "" {

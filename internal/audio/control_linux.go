@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mopemope/fretty/internal/assetpath"
 	"github.com/mopemope/fretty/internal/config"
 	"github.com/mopemope/fretty/internal/dsp"
 	"github.com/mopemope/fretty/internal/library"
@@ -275,15 +276,15 @@ func serveStream(ctx context.Context, cfg config.Config, in *os.File, w io.Write
 	if interactive && !cfg.Riff && (fixed || liveLibrary) && comparison == nil {
 		dirs := []string{cfg.ModelDir, cfg.IRDir, cfg.PresetDir, cfg.RigDir, cfg.LibraryDir}
 		if cab := mono.SessionCabFile(); cab != "" {
-			dirs = append(dirs, filepath.Dir(cab))
+			dirs = append(dirs, assetpath.Parent(cab))
 		}
 		if cfg.ModelFile != "" {
-			dirs = append(dirs, filepath.Dir(cfg.ModelFile))
+			dirs = append(dirs, assetpath.Parent(cfg.ModelFile))
 		}
 		if cfg.Rig != nil {
 			for _, block := range cfg.Rig.Blocks {
 				if block.File != "" {
-					dirs = append(dirs, filepath.Dir(block.File))
+					dirs = append(dirs, assetpath.Parent(block.File))
 				}
 			}
 		}

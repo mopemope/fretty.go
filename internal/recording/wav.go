@@ -16,6 +16,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mopemope/fretty/internal/assetpath"
 )
 
 const Rate = 48000
@@ -75,7 +77,7 @@ func destination(exclude []string) (string, error) {
 		if dir == "" {
 			continue
 		}
-		abs, err := filepath.Abs(dir)
+		abs, err := assetpath.Clean(dir)
 		if err != nil {
 			return "", err
 		}

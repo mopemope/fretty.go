@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -363,5 +364,25 @@ func TestLibraryKeyboardPair(t *testing.T) {
 	sendLibrary(&p, 'v')
 	if !p.take.Saving {
 		t.Fatal("pair did not stop")
+	}
+}
+
+type rigRecorder struct {
+	testRecorder
+	dirs []string
+}
+
+func (r *rigRecorder) Start(dirs ...string) { r.dirs = dirs }
+
+func TestLiveRecordingPreservesParentSteps(t *testing.T) {
+	p, _ := testLibrary(t)
+	rec := &rigRecorder{}
+	p.recorder = rec
+	p.browser.original.RigPath = "library/link/../amp.json"
+	p.rig.Blocks[0].File = "models/link/../amp.nam"
+	sendLibrary(&p, 'u')
+	sendLibrary(&p, 'v')
+	if !slices.Contains(rec.dirs, "library/link/../") || !slices.Contains(rec.dirs, "models/link/../") {
+		t.Fatal(rec.dirs)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/mopemope/fretty/internal/assetcredit"
+	"github.com/mopemope/fretty/internal/assetpath"
 	"github.com/mopemope/fretty/internal/config"
 	"github.com/mopemope/fretty/internal/dsp"
 )
@@ -258,7 +259,7 @@ type scanOptions struct {
 func scanKind(ctx context.Context, folders []string, dirs config.AssetDirs, editor bool, opts scanOptions) (*Catalog, error) {
 	for _, base := range []*string{&dirs.ModelDir, &dirs.IRDir} {
 		if *base != "" {
-			abs, err := config.AbsoluteAssetPath(*base)
+			abs, err := assetpath.Directory(*base)
 			if err != nil {
 				return nil, err
 			}
@@ -271,7 +272,7 @@ func scanKind(ctx context.Context, folders []string, dirs config.AssetDirs, edit
 		if folder == "" {
 			continue
 		}
-		root, err := config.AbsoluteAssetPath(folder)
+		root, err := assetpath.Directory(folder)
 		if err != nil {
 			return nil, err
 		}
@@ -654,7 +655,11 @@ func (e Entry) Block(id string) dsp.Block {
 
 // IncludeSaved refreshes just the published file without rescanning model files.
 func (c *Catalog) IncludeSaved(filename string) error {
-	path := filepath.Join(c.Dir, filename)
+	dir, err := assetpath.Clean(c.Dir)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(dir, filename)
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err

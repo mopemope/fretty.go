@@ -576,3 +576,50 @@ func TestDraftUnchangedEditKeepsRedo(t *testing.T) {
 		})
 	}
 }
+
+func TestScanSkipsUnresolvedOptionalDirectory(t *testing.T) {
+	dir, _ := fixture(t)
+	base := t.TempDir()
+	if err := os.Mkdir(base+"/presets", 0700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{PresetDir: base + "/missing/../presets", AssetDirs: config.AssetDirs{ModelDir: dir}}
+	c, err := ScanConfig(cfg)
+	if err != nil || len(c.Entries) != 1 || c.Skipped != 1 {
+		t.Fatal(c, err)
+	}
+}
+
+func TestUnresolvedDirectoriesDoNotAliasOtherRoots(t *testing.T) {
+	a, p := fixture(t)
+	b := t.TempDir()
+	cfg := config.Config{RigDir: b + "/jump/../rigs", PresetDir: a, AssetDirs: config.AssetDirs{ModelDir: a + "/missing/.."}}
+	c, err := ScanEditor(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Entries) != 1 || len(c.TonePacks("nam")) != 0 {
+		t.Fatal(c.Entries, c.TonePacks("nam"))
+	}
+
+	// A previously unavailable save folder becomes reachable via a link.
+	dest := t.TempDir()
+	if err := os.Mkdir(dest+"/sub", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dest+"/rigs", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dest+"/sub", b+"/jump"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveAs(c.Dir, "saved.json", p); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.IncludeSaved("saved.json"); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Entries[len(c.Entries)-1].Path; got != dest+"/rigs/saved.json" {
+		t.Fatal(got)
+	}
+}
