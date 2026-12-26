@@ -138,6 +138,67 @@ func TestTonesAIRechecksReceipt(t *testing.T) {
 	}
 }
 
+func TestTonesAIReceiptAcrossSets(t *testing.T) {
+	for _, tc := range []struct{ name, field string }{
+		{"author", "Original"}, {"source", "demo"}, {"license", "terms"}, {"download", "Original"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var dir, file string
+			if tc.name == "download" {
+				dir = t.TempDir()
+				file, _ = stageAIDownload(t)
+			} else {
+				dir = stageAI(t)
+				file = filepath.Join(dir, "synthetic.nam")
+			}
+			batches, err := toneplan.Batches()
+			if err != nil {
+				t.Fatal(err)
+			}
+			plans := batches[0].Plans
+			raw := fmt.Sprintf(`{"author":"Original","source":"https://tone3000.com/tones/demo","license":"terms","sha256":%q,"role":"amp_cab"}`, plans[0].Amp.SHA)
+			write := func(receipt string) {
+				t.Helper()
+				if err := os.WriteFile(file+".credit", []byte(receipt), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(raw)
+			cat, err := library.ScanConfig(config.Config{AssetDirs: config.AssetDirs{ModelDir: dir}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r := toneplan.Evaluate(cat, plans, true); r.Batch == "" {
+				t.Fatal(r)
+			}
+			p := ampPanel(dir)
+			openAI(t, &p)
+			first := p.chooser.ai.Batch
+			write(strings.Replace(raw, tc.field, tc.field+"New", 1))
+			deliverAmp(t, &p, sendLibrary(&p, '['))
+			panelView(t, p, "1 unavailable")
+			if sendLibrary(&p, tea.KeyEnter) != nil {
+				t.Fatal("a different set accepted the changed credit")
+			}
+			deliverAmp(t, &p, sendLibrary(&p, ']'))
+			deliverAmp(t, &p, sendLibrary(&p, tea.KeyEnter))
+			if p.amp.Next != nil || p.amp.AI != nil || !p.muted {
+				t.Fatal("loaded updated credit without refreshing")
+			}
+			panelView(t, p, "Assets changed", "F5 Refresh")
+			deliverAmp(t, &p, sendLibrary(&p, tea.KeyF5))
+			deliverAmp(t, &p, sendLibrary(&p, tea.KeyEnter))
+			if p.amp.Next == nil || p.amp.AI == nil || p.amp.AI.Batch != first {
+				t.Fatal("refresh did not keep the selected set")
+			}
+			b := p.amp.Next.Preset.Rig.Blocks[0]
+			if !strings.Contains(b.Author+b.Source+b.License, tc.field+"New") {
+				t.Fatal("new credit not loaded after F5", b)
+			}
+		})
+	}
+}
+
 func TestTonesAIMovedAsset(t *testing.T) {
 	models := stageAI(t)
 	if err := os.Rename(filepath.Join(models, "synthetic.nam"), filepath.Join(models, "moved.nam")); err != nil {
@@ -480,7 +541,8 @@ func TestTonesAIStartupAndNotice(t *testing.T) {
 	}
 }
 
-func TestTonesAIDownload(t *testing.T) {
+func stageAIDownload(t *testing.T) (string, []byte) {
+	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("XDG_DOWNLOAD_DIR", dir)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -506,6 +568,12 @@ func TestTonesAIDownload(t *testing.T) {
 	if r.Batch == "" {
 		t.Fatal(r)
 	}
+	return file, data
+}
+
+func TestTonesAIDownload(t *testing.T) {
+	file, data := stageAIDownload(t)
+	dir := filepath.Dir(file)
 	p := ampPanel("")
 	deliverAmp(t, &p, sendLibrary(&p, 'A'))
 	p.width = 80

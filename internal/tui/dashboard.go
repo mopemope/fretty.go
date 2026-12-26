@@ -210,7 +210,11 @@ func (p panel) bypassKey() string {
 	if p.page != 0 {
 		return "b"
 	}
-	return p.display.bound("b")
+	key := p.display.bound("b")
+	if p.browser != nil && p.browser.session.Return != nil && (key == "y" || key == "n") {
+		return "b" // Keep and Revert take priority during Library preview.
+	}
+	return key
 }
 func (p panel) bypassAction() string {
 	if !p.controls.Bypassed() {
@@ -425,7 +429,7 @@ func (p panel) ampControls(w int, reset string) (model, summary string, loads, k
 			keys = append(keys, "1→Enter Gate on/off")
 		}
 	}
-	if !p.stageMix.active && p.knob == 0 {
+	if p.canNavigate() && !p.stageMix.active && p.knob == 0 {
 		keys = append(keys, "F12 Play")
 	}
 	keys = packKeys(w, p.hints(keys)...)
