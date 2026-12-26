@@ -296,13 +296,62 @@ func TestGuideRecordedRole(t *testing.T) {
 	if x.Batch == "" || LatestBatchID() != x.Batch {
 		t.Fatal(x)
 	}
-	if x := Execute(t.Context(), "prepare", []byte(strings.Replace(sel, "}}", `,"role":"amp_head"}}`, 1))); x.Status != "role_conflict" {
-		t.Fatal(x)
+	for _, cmd := range []string{"guide", "prepare"} {
+		if x := Execute(t.Context(), cmd, []byte(strings.Replace(sel, "}}", `,"role":"amp_head"}}`, 1))); x.Status != "role_conflict" || x.PlanResult != nil {
+			t.Fatal(cmd, x)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "other.nam"), []byte(`{"metadata":{"name":"synthetic"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if x := prepare(a.Name); len(x.Measurements) != 0 || len(x.Candidates) != 2 {
 		t.Fatal(x)
+	}
+}
+
+func TestConfirmedHeadCannotBeStagedAsFullRig(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	dir, c, s := fixture(t)
+	guideModelDir(t, dir)
+	path := filepath.Join(dir, "synthetic.nam.credit")
+	data := fmt.Appendf(nil, `{"author":"Tester","source":"https://www.tone3000.com/tones/test","license":"Test only","sha256":%q,"role":"amp_head"}`, s.Amp.SHA)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(c, s, config.Preset{}); err != Changed {
+		t.Fatal("stale catalog", err)
+	}
+	req := fmt.Appendf(nil, `{"amp":{"id":%q,"sha256":%q,"role":"amp_cab"}}`, s.Amp.ID, s.Amp.SHA)
+	for _, cmd := range []string{"guide", "prepare"} {
+		if r := Execute(t.Context(), cmd, req); r.Status != "role_conflict" || r.PlanResult != nil {
+			t.Fatal(cmd, r)
+		}
+	}
+	c.Entries[0].ReadCredit()
+	if r := Evaluate(c, []PlanSpec{s}, true); r.Code == "ok" || r.Batch != "" || LatestBatchID() != "" {
+		t.Fatal(r)
+	}
+}
+
+func TestGuideSelectedRigDirectoryAsset(t *testing.T) {
+	dir, _, s := fixture(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path, err := config.Init()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(fmt.Appendf(nil, "rig_dir = '%s'\n", dir), cfg...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := fmt.Appendf(nil, `{"amp":{"id":%q,"sha256":%q,"role":"amp_cab"}}`, s.Amp.ID, s.Amp.SHA)
+	if r := Guide(t.Context(), req); r.Status != "ready" || r.PlanResult == nil {
+		t.Fatal(r)
+	}
+	if r := Execute(t.Context(), "prepare", req); len(r.Measurements) == 0 {
+		t.Fatal(r)
 	}
 }

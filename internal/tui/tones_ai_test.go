@@ -74,6 +74,70 @@ func TestTonesAITab(t *testing.T) {
 	}
 }
 
+func TestTonesAIConfiguredRoots(t *testing.T) {
+	for _, root := range []string{"rig_dir", "preset_dir"} {
+		t.Run(root, func(t *testing.T) {
+			dir := stageAI(t)
+			p := ampPanel(t.TempDir())
+			if root == "rig_dir" {
+				p.amp.RigDir = dir
+			} else {
+				p.amp.PresetDir = dir
+			}
+			openAI(t, &p)
+			panelView(t, p, "synthetic.nam")
+			deliverAmp(t, &p, sendLibrary(&p, tea.KeyEnter))
+			n := p.amp.Next
+			if n == nil || !n.Mono.Muted() || n.Preset.Rig.Blocks[0].File != filepath.Join(dir, "synthetic.nam") {
+				t.Fatal("did not load staged NAM from", root)
+			}
+		})
+	}
+}
+
+func TestTonesAIRechecksReceipt(t *testing.T) {
+	for _, change := range []string{"added invalid", "damaged", "removed", "replaced", "role"} {
+		t.Run(change, func(t *testing.T) {
+			dir := stageAI(t)
+			file := filepath.Join(dir, "synthetic.nam")
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write := func(raw string) {
+				t.Helper()
+				if err := os.WriteFile(file+".credit", []byte(raw), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			receipt := fmt.Sprintf(`{"author":"Demo","source":"https://tone3000.com/tones/demo","license":"test","sha256":"%x","role":"amp_cab"}`, sha256.Sum256(data))
+			if change != "added invalid" {
+				write(receipt)
+			}
+			p := ampPanel(dir)
+			openAI(t, &p)
+			cmd := sendLibrary(&p, tea.KeyEnter)
+			switch change {
+			case "removed":
+				if err := os.Remove(file + ".credit"); err != nil {
+					t.Fatal(err)
+				}
+			case "replaced":
+				write(strings.Replace(receipt, "Demo", "Other", 1))
+			case "role":
+				write(strings.Replace(receipt, "amp_cab", "amp_head", 1))
+			default:
+				write("{}")
+			}
+			deliverAmp(t, &p, cmd)
+			if p.amp.Next != nil || p.amp.AI != nil || !p.muted {
+				t.Fatal("loaded a candidate with a stale receipt")
+			}
+			panelView(t, p, "Assets changed", "F5 Refresh")
+		})
+	}
+}
+
 func TestTonesAIMovedAsset(t *testing.T) {
 	models := stageAI(t)
 	if err := os.Rename(filepath.Join(models, "synthetic.nam"), filepath.Join(models, "moved.nam")); err != nil {
@@ -115,7 +179,7 @@ func aiPanel(t *testing.T) panel {
 	t.Helper()
 	dir := stageAI(t)
 	var result aiResult
-	result.read(t.Context(), dir, "", nil)
+	result.read(t.Context(), config.Config{AssetDirs: config.AssetDirs{ModelDir: dir}}, nil)
 	if result.err != nil {
 		t.Fatal(result.err)
 	}
@@ -200,6 +264,71 @@ func TestAINextDifferentAssets(t *testing.T) {
 	deliverAmp(t, &p, sendLibrary(&p, 'w'))
 	if !p.muted || p.amp.Next == nil || p.amp.Next.Preset.Rig.Blocks[0].File != b.File {
 		t.Fatal(p.View().Content)
+	}
+}
+
+func TestAINextSameHashKeepsSelectedCredit(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	cfg := config.Config{AssetDirs: config.AssetDirs{ModelDir: dir}}
+	_, data := testCapture(t, t.TempDir())
+	var plans []toneplan.PlanSpec
+	for _, name := range []string{"first", "second"} {
+		path := filepath.Join(t.TempDir(), name+".nam")
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		credit := toneplan.Credit{Author: name, Source: "https://tone3000.com/tones/" + name, License: name}
+		r := toneplan.Import(cfg, path, credit)
+		if r.Count != 1 {
+			t.Fatal(r)
+		}
+		ref := r.Assets[0].Ref
+		ref.Role = "amp_cab"
+		plans = append(plans, toneplan.PlanSpec{Version: 1, Amp: ref})
+	}
+	plans[1].Bass = -2
+	c, err := library.ScanConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := toneplan.Evaluate(c, plans, true); r.Batch == "" {
+		t.Fatal(r)
+	}
+	p := ampPanel(dir)
+	p.amp.RigDir = t.TempDir()
+	openAI(t, &p)
+	load := func(key rune) {
+		t.Helper()
+		deliverAmp(t, &p, sendLibrary(&p, key))
+		port := p.amp
+		n := port.Next
+		if n == nil || !p.muted || !n.Mono.Muted() {
+			t.Fatal("expected a muted restart")
+		}
+		port.Next = nil
+		p = newPanel(&n.Mono.Controls, "RIG", n.Preset)
+		p.width, p.height = 80, 24
+		p.attachAmp(port)
+	}
+	load(tea.KeyEnter)
+	p.mute(false)
+	load('w')
+	if p.amp.AI.Slot != 1 || !strings.Contains(p.name, "second.nam") {
+		t.Fatal(p.View().Content)
+	}
+	sendLibrary(&p, 's')
+	applyPackMessage(&p, tea.PasteMsg{Content: "Chosen"})
+	deliverAmp(t, &p, sendLibrary(&p, tea.KeyEnter))
+	saved, err := config.LoadRig(filepath.Join(p.amp.RigDir, "Chosen.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := saved.Rig.Blocks[0]
+	if saved.Rig.Master.Bass != -2 || filepath.Clean(b.File) != filepath.Join(dir, "second.nam") || b.Author != "second" ||
+		b.Source != "https://tone3000.com/tones/second" || b.License != "second" {
+		t.Fatalf("wrong candidate saved: %+v", b)
 	}
 }
 
@@ -672,5 +801,17 @@ func TestSameAssetsIgnoresHashCase(t *testing.T) {
 	}
 	if !sameAssets(preset(hash), preset(strings.ToUpper(hash))) || sameAssets(preset(hash), preset(strings.Repeat("cd", 32))) {
 		t.Fatal("hash comparison")
+	}
+}
+
+func TestAINextRechecksReceiptBeforeLiveChange(t *testing.T) {
+	p := aiPanel(t)
+	p.mute(false)
+	before := p.controls.Settings()
+	if err := os.WriteFile(p.amp.AI.Presets[1].Rig.Blocks[0].File+".credit", []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if sendLibrary(&p, 'w') != nil || p.amp.AI.Slot != 0 || p.controls.Settings() != before || p.muted || !strings.Contains(p.saveNotice, "Assets changed") {
+		t.Fatal(p.View().Content)
 	}
 }

@@ -86,9 +86,7 @@ func guide(ctx context.Context, data []byte, prepare bool) Result {
 		_, available = c.NAMFolder()
 	}
 	if q.Amp != nil {
-		if !available && !q.Amp.downloaded() {
-			return reselect()
-		}
+		// Explicit selection can come from any configured search root.
 		return selectedGuide(ctx, c, q, cfg.Audio, prepare)
 	}
 	if cfg.ModelDir == "" {
@@ -140,7 +138,7 @@ func selectedGuide(ctx context.Context, c *library.Catalog, q guideRequest, audi
 		}
 		amp.Role = e.Role
 	}
-	if (prepare || amp.downloaded()) && e.Role != "" && amp.Role != e.Role {
+	if e.Role != "" && amp.Role != e.Role {
 		return guidance("role_conflict", "check_import", "The selected role conflicts with the verified import. Check the capture and its receipt.")
 	}
 	if amp.Role == "amp_head" && q.Cab == nil {

@@ -262,7 +262,9 @@ printf '%s\n' "$planned" | bin/fretty tone evaluate --json --stage
 
 After the [hardware checks](../README.md#play-through-your-own-hardware), open `fretty tui --ai` with the same user, XDG configuration and cache within 24 hours. The cache keeps the eight newest sets, and staging another replaces the oldest. This starts real audio muted. On a running Amp, press **Shift+A** or `o` then Tab to **AI**. Start on the newest set. Use `[` for older sets and `]` for newer ones, ↑↓ for candidates and Tab or Shift+Tab for tabs. New arrivals only trigger a notice. F5 refreshes the list and assets while keeping the batch and slot. If the set expired, refresh and explicitly choose another set. A row reads `unavailable` when its NAM moved. Enter loads the selected candidate muted, like a saved Rig. Repeat the [muted startup checks](../README.md#play-through-your-own-hardware) before playing.
 
-On Amp, `w` compares candidates in the loaded set and `s` saves the current sound as a Rig.
+The AI tab searches the same configured model, IR, Rig and preset folders as local tone search. If a receipt changes after the scan, use F5 and review the candidate again. A role recorded in a verified receipt takes precedence. Both `tone_guide` and `tone_prepare` reject conflicting roles, and a conflicting plan cannot be evaluated for staging.
+
+On Amp, `w` compares candidates in the loaded set and `s` saves the current sound as a Rig. Switching to a different file or credit requires a muted reload even if the files have identical contents.
 
 In a Library session, use F4 instead. In [Library](rig.md), press **F4** and use Tab to find the batch. Press the number from the selected measurement's **stage_slot** (1–3). Candidate numbers can differ. If no slot was returned, that candidate is unavailable. Confirm any requested replacement.
 

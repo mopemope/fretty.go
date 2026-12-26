@@ -100,7 +100,9 @@ func queue(mode queueMode) (*os.File, []os.FileInfo, error) {
 			}
 			continue
 		}
-		if plans++; plans > maxBatches {
+		// A writer may have stopped after linking a new set but before
+		// removing the oldest one. Never expose more than maxBatches.
+		if plans++; plans > maxBatches+1 {
 			dir.Close()
 			return nil, nil, unavailable
 		}
@@ -127,31 +129,50 @@ func queue(mode queueMode) (*os.File, []os.FileInfo, error) {
 		}
 		return strings.Compare(a.Name(), b.Name())
 	})
+	if len(live) > maxBatches {
+		if maintain {
+			if err := os.Remove(filepath.Join(dir.Name(), live[maxBatches].Name())); err != nil {
+				dir.Close()
+				return nil, nil, err
+			}
+		}
+		live = live[:maxBatches]
+	}
 	return dir, live, nil
 }
+
 func store(plans []PlanSpec) (string, error) {
-	dir, files, err := queue(maintainQueue)
-	if err != nil {
-		return "", err
-	}
-	defer dir.Close()
-	// Keep the newest sets. Waiting for expiry would block every new
-	// proposal for up to a day. The AI tab reports a removed set as expired.
-	for _, old := range files[min(len(files), maxBatches-1):] {
-		if err := os.Remove(filepath.Join(dir.Name(), old.Name())); err != nil {
-			return "", err
-		}
-	}
 	b := Batch{ID: rand.Text(), Plans: plans}
-	data, err := json.Marshal(b)
-	if err != nil || len(data) > MaxJSON {
-		return "", unavailable
-	}
-	if err := publish(filepath.Join(dir.Name(), b.ID+".plan"), data); err != nil {
+	if err := publishBatch(b); err != nil {
 		return "", err
 	}
 	return b.ID, nil
 }
+
+func publishBatch(b Batch) error {
+	data, err := json.Marshal(b)
+	if err != nil || len(data) > MaxJSON {
+		return unavailable
+	}
+	dir, files, err := queue(maintainQueue)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	// Hold the writer lock across publication and eviction. A failed write
+	// or link must never cost a previously published set.
+	dest := filepath.Join(dir.Name(), b.ID+".plan")
+	if err := publish(dest, data); err != nil {
+		return err
+	}
+	if len(files) == maxBatches {
+		if err := os.Remove(filepath.Join(dir.Name(), files[len(files)-1].Name())); err != nil {
+			return errors.Join(err, os.Remove(dest))
+		}
+	}
+	return nil
+}
+
 func Batches() ([]Batch, error) {
 	return readBatches(true)
 }

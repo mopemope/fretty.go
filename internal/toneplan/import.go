@@ -16,12 +16,15 @@ import (
 )
 
 func credit(e library.Entry) (Credit, error) {
-	r, state := assetcredit.Read(e.Path, e.Hash)
+	r, state := assetcredit.ReadReceipt(e.Path, e.Hash)
 	if state == assetcredit.Invalid || state != e.CreditState {
 		return Credit{}, Changed
 	}
 	if state == assetcredit.Verified {
-		return Credit(r), nil
+		if e.Role != r.Role {
+			return Credit{}, Changed
+		}
+		return Credit(r.Credit), nil
 	}
 	c := Credit{Author: clean(e.Author), License: clean(e.License)}
 	if assetcredit.PublicPage(e.Source) {
